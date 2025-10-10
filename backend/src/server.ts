@@ -48,7 +48,7 @@ app.use(express.json());
 
 // Session with persistent store
 const SessionStore = SqliteStore(session);
-const sessionDb = new BetterSqlite3('/opt/render/project/src/backend/data/sessions.db');
+const sessionDb = new BetterSqlite3(process.env.SESSION_DB_PATH || path.join(__dirname, '..', 'data', 'sessions.db'));
 
 app.use(session({
   store: new SessionStore({
@@ -239,7 +239,7 @@ app.get('/api/health', (req: Request, res: Response) => {
 });
 
 // Serve React frontend static files
-const frontendPath = '/opt/render/project/src/backend/frontend-build';
+const frontendPath = path.join(__dirname, '..', 'frontend-build');
 console.log('🔍 Looking for frontend at:', frontendPath);
 console.log('📂 Directory exists:', require('fs').existsSync(frontendPath));
 console.log('📁 Serving frontend from:', frontendPath);
@@ -263,7 +263,7 @@ app.listen(PORT, '0.0.0.0', () => {
 ║                                                            ║
 ║  Port: ${PORT}                                             ║
 ║  🌐 Serves: API + React Frontend                          ║
-║  💾 Database: /opt/render/project/src/backend/data/       ║
+║  💾 Database: backend/data/                                ║
 ║  🍪 Cookies: WORKING (same domain!)                       ║
 ║                                                            ║
 ║  ✅ No CORS issues                                        ║
