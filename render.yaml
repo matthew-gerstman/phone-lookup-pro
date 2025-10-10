@@ -10,6 +10,6 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://phone-lookup-api-p8qr.onrender.com
+        value: https://phone-lookup-api.onrender.com
       - key: VITE_STRIPE_PUBLISHABLE_KEY
         sync: false
