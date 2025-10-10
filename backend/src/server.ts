@@ -72,9 +72,9 @@ app.use(express.json());
  * DO NOT REMOVE - essential for production UX
  */
 const SessionStore = SqliteStore(session);
-const sessionDb = new BetterSqlite3('/data/sessions.db');
+const sessionDb = new BetterSqlite3('/opt/render/project/src/backend/data/sessions.db');
 
-console.log('💾 Initializing persistent session store at /data/sessions.db');
+console.log('💾 Initializing persistent session store at /opt/render/project/src/backend/data/sessions.db');
 
 app.use(session({
   store: new SessionStore({
@@ -297,7 +297,7 @@ app.listen(PORT, '0.0.0.0', () => {
 ║                                                            ║
 ║  Port: ${PORT}                                             ║
 ║  💾 Database: /data/phone-lookup.db (PERSISTENT)          ║
-║  💾 Sessions: /data/sessions.db (PERSISTENT)              ║
+║  💾 Sessions: /opt/render/project/src/backend/data/sessions.db (PERSISTENT)              ║
 ║                                                            ║
 ║  ✅ Users stay logged in across deploys                   ║
 ║  ✅ All data persists permanently                         ║
