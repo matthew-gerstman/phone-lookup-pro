@@ -1,63 +1,47 @@
 /**
  * API Service Layer
- * 
- * Centralized API communication with type-safe methods.
- * All backend communication flows through this service.
- * 
- * Benefits:
- * - Single source of truth for API endpoints
- * - Consistent error handling
- * - Easy to mock for testing
- * - Type-safe request/response
+ * WITH COMPREHENSIVE LOGGING FOR PRODUCTION DEBUGGING
  */
 
 import type { User, PhoneData, CountryCode, APIError } from '../types';
 
-/**
- * Base API URL from environment
- * Defaults to localhost for development
- */
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-/**
- * API Service Class
- * All methods are static for simplicity (no state needed)
- */
+console.log('🔧 API Service initialized');
+console.log('🌐 API_URL:', API_URL);
+console.log('🔑 Stripe Key configured:', !!import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+
 export class API {
-  /**
-   * Fetch current authenticated user
-   * 
-   * @returns User object if authenticated, null otherwise
-   */
   static async getCurrentUser(): Promise<User | null> {
+    console.log('👤 Fetching current user...');
+    console.log('📡 Request to:', `${API_URL}/auth/me`);
+    
     try {
       const response = await fetch(`${API_URL}/auth/me`, {
-        credentials: 'include', // Send cookies for session
+        credentials: 'include',
       });
       
+      console.log('📨 Response status:', response.status);
+      console.log('🍪 Response headers:', Object.fromEntries(response.headers.entries()));
+      
       const data = await response.json();
+      console.log('📦 Response data:', data);
+      console.log('👤 User:', data.user ? `${data.user.email} (${data.user.credits} credits)` : 'null');
+      
       return data.user;
     } catch (error) {
-      console.error('Failed to fetch user:', error);
+      console.error('❌ Failed to fetch user:', error);
       return null;
     }
   }
 
-  /**
-   * Perform phone lookup
-   * 
-   * This is the core feature - fetches phone intelligence data.
-   * May return cached data (free) or perform new lookup (costs 1 credit).
-   * 
-   * @param phoneNumber - Phone number to lookup
-   * @param countryCode - Country code for context
-   * @returns Phone intelligence data
-   * @throws Error if lookup fails or user lacks credits
-   */
   static async lookupPhone(
     phoneNumber: string,
     countryCode: CountryCode
   ): Promise<PhoneData> {
+    console.log('📞 Looking up phone:', phoneNumber, countryCode);
+    console.log('📡 Request to:', `${API_URL}/api/lookup`);
+    
     const response = await fetch(`${API_URL}/api/lookup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -65,65 +49,59 @@ export class API {
       body: JSON.stringify({ phoneNumber, countryCode }),
     });
 
+    console.log('📨 Lookup response status:', response.status);
+    
     const data = await response.json();
+    console.log('📦 Lookup data:', data);
 
     if (!response.ok) {
-      // Handle specific error cases
+      console.error('❌ Lookup failed:', data);
       if (response.status === 402) {
         throw new Error('Insufficient credits! Buy more to continue.');
       }
       throw new Error((data as APIError).error || 'Lookup failed');
     }
 
+    console.log('✅ Lookup successful, fromCache:', data.fromCache);
     return data as PhoneData;
   }
 
-  /**
-   * Create Stripe checkout session
-   * 
-   * Initiates payment flow by creating a Stripe Checkout session.
-   * Returns URL to redirect user to Stripe's payment page.
-   * 
-   * @returns Checkout session with URL
-   * @throws Error if checkout creation fails
-   */
   static async createCheckoutSession(): Promise<{ sessionId: string; url: string }> {
+    console.log('💳 Creating checkout session...');
+    
     const response = await fetch(`${API_URL}/api/payment/create-checkout`, {
       method: 'POST',
       credentials: 'include',
     });
 
+    console.log('📨 Checkout response status:', response.status);
+
     if (!response.ok) {
+      console.error('❌ Checkout creation failed');
       throw new Error('Failed to create checkout session');
     }
 
-    return response.json();
+    const data = await response.json();
+    console.log('✅ Checkout session created:', data.sessionId);
+    return data;
   }
 
-  /**
-   * Logout current user
-   * Destroys server-side session
-   */
   static async logout(): Promise<void> {
+    console.log('👋 Logging out...');
+    
     await fetch(`${API_URL}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
     });
+    
+    console.log('✅ Logged out');
   }
 
-  /**
-   * Check API health
-   * Used to verify backend is reachable
-   * 
-   * @returns Health status with API configuration info
-   */
-  static async healthCheck(): Promise<{
-    status: string;
-    apiConfigured: boolean;
-    stripeConfigured: boolean;
-    googleAuthConfigured: boolean;
-  }> {
+  static async healthCheck(): Promise<any> {
+    console.log('💚 Health check...');
     const response = await fetch(`${API_URL}/api/health`);
-    return response.json();
+    const data = await response.json();
+    console.log('💚 Health:', data);
+    return data;
   }
 }

@@ -1,4 +1,5 @@
 /**
+console.log("🚀 App.tsx loaded");
  * App Component - Main Application
  * 
  * Root component that orchestrates the entire application.
@@ -34,6 +35,7 @@ function App() {
    * Automatically fetches user on mount
    */
   const { user, loading: authLoading, refreshUser } = useAuth();
+  console.log("📊 App render - user:", user?.email, "loading:", authLoading);
 
   /**
    * Phone lookup form state
@@ -62,6 +64,7 @@ function App() {
    * 4. Refresh user to update credit balance
    */
   const handleLookup = async (e: React.FormEvent) => {
+    console.log("📞 handleLookup called with:", phoneNumber, country);
     e.preventDefault();
     
     if (!phoneNumber.trim()) {
@@ -92,6 +95,7 @@ function App() {
    * Redirects to Stripe Checkout
    */
   const handleBuyCredits = async () => {
+    console.log("💳 handleBuyCredits called");
     try {
       const { url } = await API.createCheckoutSession();
       window.location.href = url;
@@ -105,6 +109,7 @@ function App() {
    * Calls API and refreshes auth state
    */
   const handleLogout = async () => {
+    console.log("👋 handleLogout called");
     try {
       await API.logout();
       await refreshUser();
