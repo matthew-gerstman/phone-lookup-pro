@@ -27,22 +27,14 @@ console.log('📊 Environment:', process.env.NODE_ENV);
 // ============================================================================
 
 app.use(cors({
-
-// Handle preflight requests
-app.options('*', cors());
-
-// Log CORS requests
-app.use((req: Request, res: Response, next: NextFunction) => {
-  console.log('🌐 CORS check - Origin:', req.headers.origin);
-  console.log('🌐 Method:', req.method);
-  next();
-});
   origin: 'https://phone-lookup-frontend.onrender.com',
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   exposedHeaders: ['set-cookie'],
 }));
+
+app.options('*', cors());
 
 /**
  * CRITICAL: Webhook route BEFORE express.json()
