@@ -101,6 +101,18 @@ console.log('✅ Persistent session store configured - sessions will survive dep
 app.use(passport.initialize());
 app.use(passport.session());
 
+// Debug middleware - logs every request
+app.use((req: Request, res: Response, next: NextFunction) => {
+  console.log('🔍 Request to:', req.path);
+  console.log('🍪 Cookie header:', req.headers.cookie?.substring(0, 50));
+  console.log('🆔 Session ID:', req.sessionID);
+  console.log('🔒 Authenticated:', req.isAuthenticated());
+  if (req.user) {
+    console.log('👤 User:', (req.user as User).email);
+  }
+  next();
+});
+
 // Add this middleware AFTER session is configured to log every request
 
 app.use((req: any, res: any, next: any) => {
