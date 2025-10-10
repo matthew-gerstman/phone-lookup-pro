@@ -90,42 +90,50 @@ passport.deserializeUser((id: string, done: any) => {
   done(null, user);
 });
 
-// Google OAuth
-if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECRET) {
-  passport.use(
-    new GoogleStrategy(
-      {
-        clientID: process.env.SECRET_GOOGLE_CLIENT_ID,
-        clientSecret: process.env.SECRET_GOOGLE_CLIENT_SECRET,
-        callbackURL: '/auth/google/callback',
-      },
-      async (accessToken: string, refreshToken: string, profile: Profile, done: VerifyCallback) => {
-        console.log('🔐 OAuth:', profile.emails?.[0]?.value);
-        
-        try {
-          const email = profile.emails?.[0]?.value;
-          if (!email) return done(new Error('No email'));
+// Google OAuth - ALWAYS register strategy (even with placeholder credentials)
+const googleClientId = process.env.SECRET_GOOGLE_CLIENT_ID || 'placeholder-client-id';
+const googleClientSecret = process.env.SECRET_GOOGLE_CLIENT_SECRET || 'placeholder-secret';
+const hasGoogleCredentials = process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECRET;
 
-          let user = DB.getUserByEmail(email);
-          if (!user) {
-            user = DB.createUser({
-              id: crypto.randomUUID(),
-              email,
-              name: profile.displayName,
-              provider: 'google',
-              provider_id: profile.id,
-              credits: 0,
-            });
-          }
-
-          done(null, user);
-        } catch (error) {
-          done(error as Error);
-        }
-      }
-    )
-  );
+if (!hasGoogleCredentials) {
+  console.warn('⚠️  Google OAuth credentials not configured - authentication will fail until credentials are provided');
 }
+
+passport.use(
+  new GoogleStrategy(
+    {
+      clientID: googleClientId,
+      clientSecret: googleClientSecret,
+      callbackURL: '/auth/google/callback',
+    },
+    async (accessToken: string, refreshToken: string, profile: Profile, done: VerifyCallback) => {
+      console.log('🔐 OAuth:', profile.emails?.[0]?.value);
+      
+      try {
+        const email = profile.emails?.[0]?.value;
+        if (!email) return done(new Error('No email'));
+
+        let user = DB.getUserByEmail(email);
+        if (!user) {
+          user = DB.createUser({
+            id: crypto.randomUUID(),
+            email,
+            name: profile.displayName,
+            provider: 'google',
+            provider_id: profile.id,
+            credits: 0,
+          });
+        }
+
+        done(null, user);
+      } catch (error) {
+        done(error as Error);
+      }
+    }
+  )
+);
+
+console.log('✅ Google OAuth strategy registered');
 
 const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
   if (req.isAuthenticated()) return next();
@@ -133,10 +141,23 @@ const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
 };
 
 // API Routes
-app.get('/auth/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
+app.get('/auth/google', (req: Request, res: Response, next: NextFunction) => {
+  if (!hasGoogleCredentials) {
+    return res.status(503).json({ 
+      error: 'Google OAuth not configured', 
+      message: 'Please configure SECRET_GOOGLE_CLIENT_ID and SECRET_GOOGLE_CLIENT_SECRET' 
+    });
+  }
+  passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
+});
 
 app.get('/auth/google/callback',
-  passport.authenticate('google', { failureRedirect: '/?login=failed' }),
+  (req: Request, res: Response, next: NextFunction) => {
+    if (!hasGoogleCredentials) {
+      return res.redirect('/?login=failed&reason=not_configured');
+    }
+    passport.authenticate('google', { failureRedirect: '/?login=failed' })(req, res, next);
+  },
   (req: Request, res: Response) => {
     console.log('✅ OAuth success');
     res.redirect('/?login=success'); // Same domain redirect!
