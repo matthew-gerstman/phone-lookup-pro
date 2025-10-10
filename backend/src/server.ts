@@ -90,10 +90,29 @@ passport.deserializeUser((id: string, done: any) => {
   done(null, user);
 });
 
-// Google OAuth - ALWAYS register strategy (even with placeholder credentials)
+// Google OAuth - Dynamic callback URL based on environment
 const googleClientId = process.env.SECRET_GOOGLE_CLIENT_ID || 'placeholder-client-id';
 const googleClientSecret = process.env.SECRET_GOOGLE_CLIENT_SECRET || 'placeholder-secret';
 const hasGoogleCredentials = process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECRET;
+
+// Determine the base URL for OAuth callbacks
+const getBaseUrl = (): string => {
+  // Use RENDER_EXTERNAL_URL if available (Render provides this)
+  if (process.env.RENDER_EXTERNAL_URL) {
+    return process.env.RENDER_EXTERNAL_URL;
+  }
+  // Use custom BASE_URL if provided
+  if (process.env.BASE_URL) {
+    return process.env.BASE_URL;
+  }
+  // Fallback to localhost for development
+  return `http://localhost:${PORT}`;
+};
+
+const baseUrl = getBaseUrl();
+const callbackURL = `${baseUrl}/auth/google/callback`;
+
+console.log('🔗 OAuth Callback URL:', callbackURL);
 
 if (!hasGoogleCredentials) {
   console.warn('⚠️  Google OAuth credentials not configured - authentication will fail until credentials are provided');
@@ -104,7 +123,7 @@ passport.use(
     {
       clientID: googleClientId,
       clientSecret: googleClientSecret,
-      callbackURL: '/auth/google/callback',
+      callbackURL: callbackURL,
     },
     async (accessToken: string, refreshToken: string, profile: Profile, done: VerifyCallback) => {
       console.log('🔐 OAuth:', profile.emails?.[0]?.value);
@@ -283,6 +302,7 @@ app.listen(PORT, '0.0.0.0', () => {
 ║  📞 Phone Lookup Pro - Combined Server                     ║
 ║                                                            ║
 ║  Port: ${PORT}                                             ║
+║  Base URL: ${baseUrl}                                      ║
 ║  🌐 Serves: API + React Frontend                          ║
 ║  💾 Database: backend/data/                                ║
 ║  🍪 Cookies: WORKING (same domain!)                       ║
