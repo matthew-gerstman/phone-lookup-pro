@@ -6,7 +6,7 @@ import Stripe from 'stripe';
 import { DB } from '../database';
 
 const STANDARD_PACKAGE = {
-  credits: 10,
+  credits: 100,
   priceCents: 99,
 };
 
@@ -36,8 +36,8 @@ export class PaymentService {
         price_data: {
           currency: 'usd',
           product_data: {
-            name: '10 Phone Lookups',
-            description: 'Credits for phone intelligence lookups',
+            name: '100 Phone Lookups (Debug)',
+            description: 'Debug package - 100 lookups for testing',
           },
           unit_amount: STANDARD_PACKAGE.priceCents,
         },
