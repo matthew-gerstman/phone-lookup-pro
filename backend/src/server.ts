@@ -1,8 +1,16 @@
+/**
+ * Phone Lookup Pro - Main Server
+ * 
+ * IMPORTANT: DO NOT REMOVE LOGGING
+ * These logs are essential for production debugging and monitoring.
+ * They help diagnose auth issues, payment failures, and API problems.
+ */
+
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import session from 'express-session';
 import passport from 'passport';
-import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
+import { Strategy as GoogleStrategy, Profile, VerifyCallback } from 'passport-google-oauth20';
 import { DB, User } from './database';
 import { PhoneLookupService } from './services/phoneLookup.service';
 import crypto from 'crypto';
@@ -10,77 +18,152 @@ import crypto from 'crypto';
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
-console.log('🚀 Server starting...');
+/**
+ * LOGGING: Server initialization
+ * DO NOT REMOVE - helps verify environment configuration on startup
+ */
+console.log('🚀 Starting Phone Lookup Pro Server...');
+console.log('📊 Environment:', process.env.NODE_ENV);
+console.log('🔑 IPQS Configured:', !!process.env.SECRET_IPQS_API_KEY);
+console.log('💳 Stripe Configured:', !!process.env.SECRET_STRIPE_SECRET_KEY);
+console.log('🔐 Google OAuth Configured:', !!process.env.SECRET_GOOGLE_CLIENT_ID);
+console.log('🪝 Webhook Secret Configured:', !!process.env.STRIPE_WEBHOOK_SECRET);
 
-// CORS
-app.use(cors({
+// ============================================================================
+// MIDDLEWARE CONFIGURATION
+// ============================================================================
+
+/**
+ * CORS Configuration
+ * Allows frontend to make authenticated requests to backend
+ */
+const corsOptions: cors.CorsOptions = {
   origin: 'https://phone-lookup-frontend.onrender.com',
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-}));
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
 
-// IMPORTANT: Webhook route BEFORE express.json() middleware
-// Stripe webhooks need raw body for signature verification
+app.use(cors(corsOptions));
+
+/**
+ * CRITICAL: Webhook route MUST be registered BEFORE express.json()
+ * Stripe requires raw body for signature verification
+ * DO NOT MOVE THIS ROUTE - it must come before express.json()
+ */
 app.post('/api/payment/webhook',
   express.raw({ type: 'application/json' }),
-  async (req: any, res: any) => {
+  async (req: Request, res: Response): Promise<void> => {
+    /**
+     * LOGGING: Webhook received
+     * DO NOT REMOVE - critical for debugging payment issues
+     */
     console.log('🪝 Stripe webhook received');
+    console.log('📦 Payload size:', req.body.length, 'bytes');
+    console.log('🔐 Signature present:', !!req.headers['stripe-signature']);
     
     try {
       const signature = req.headers['stripe-signature'] as string;
-      console.log('🔐 Signature:', !!signature);
+      
+      if (!signature) {
+        console.error('❌ No signature in webhook request');
+        res.status(400).json({ error: 'No signature' });
+        return;
+      }
       
       const { PaymentService } = await import('./services/payment.service');
       const success = await PaymentService.processWebhook(req.body, signature);
 
       if (success) {
-        console.log('✅ Webhook processed');
+        console.log('✅ Webhook processed successfully');
         res.json({ received: true });
       } else {
-        console.log('⚠️  Webhook failed');
+        console.warn('⚠️  Webhook processing returned false');
         res.status(400).json({ error: 'Processing failed' });
       }
-    } catch (error: any) {
-      console.error('❌ Webhook error:', error.message);
-      res.status(400).json({ error: error.message });
+    } catch (error) {
+      const err = error as Error;
+      console.error('❌ Webhook error:', err.message);
+      console.error('Stack:', err.stack);
+      res.status(400).json({ error: err.message });
     }
   }
 );
 
-// Now add express.json() for other routes
+/**
+ * Body parsing middleware for all other routes
+ * Must come AFTER webhook route
+ */
 app.use(express.json());
 
-// Session
+/**
+ * Session configuration for authentication
+ * sameSite: 'none' and secure: true required for cross-domain cookies
+ */
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'secret',
+  secret: process.env.SESSION_SECRET || 'change-in-production',
   resave: false,
   saveUninitialized: false,
-  proxy: true,
+  proxy: true, // Trust Render's proxy
   cookie: {
-    secure: true,
-    httpOnly: true,
-    sameSite: 'none',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    secure: true,           // HTTPS only
+    httpOnly: true,         // Prevent XSS
+    sameSite: 'none',       // Allow cross-domain (required for separate domains)
+    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   },
 }));
 
 app.use(passport.initialize());
 app.use(passport.session());
 
-// Passport
-passport.serializeUser((user: any, done) => {
-  console.log('📝 Serialize:', user.id);
-  done(null, user.id);
+console.log('✅ Middleware configured');
+
+// ============================================================================
+// PASSPORT CONFIGURATION
+// ============================================================================
+
+/**
+ * Serialize user for session storage
+ * Only store user ID to keep session lightweight
+ */
+passport.serializeUser((user: Express.User, done: (err: any, id?: string) => void) => {
+  const typedUser = user as User;
+  /**
+   * LOGGING: User serialization
+   * DO NOT REMOVE - helps debug session issues
+   */
+  console.log('📝 Serializing user:', typedUser.id, typedUser.email);
+  done(null, typedUser.id);
 });
 
-passport.deserializeUser((id: string, done) => {
+/**
+ * Deserialize user from session
+ * Fetch full user data from database on each request
+ */
+passport.deserializeUser((id: string, done: (err: any, user?: Express.User | false | null) => void) => {
+  /**
+   * LOGGING: User deserialization
+   * DO NOT REMOVE - helps debug authentication persistence
+   */
+  console.log('📖 Deserializing user ID:', id);
+  
   const user = DB.getUser(id);
-  console.log('📖 Deserialize:', id, !!user);
-  done(null, user);
+  
+  if (user) {
+    console.log('👤 User found:', user.email, 'Credits:', user.credits);
+  } else {
+    console.warn('⚠️  User not found in database:', id);
+  }
+  
+  done(null, user || null);
 });
 
-// Google OAuth
+/**
+ * Google OAuth Strategy Configuration
+ */
 if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECRET) {
+  console.log('🔐 Configuring Google OAuth...');
+  
   passport.use(
     new GoogleStrategy(
       {
@@ -88,14 +171,39 @@ if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECR
         clientSecret: process.env.SECRET_GOOGLE_CLIENT_SECRET,
         callbackURL: '/auth/google/callback',
       },
-      async (accessToken: any, refreshToken: any, profile: any, done: any) => {
-        console.log('🔐 OAuth callback');
+      async (
+        accessToken: string,
+        refreshToken: string,
+        profile: Profile,
+        done: VerifyCallback
+      ) => {
+        /**
+         * LOGGING: OAuth callback
+         * DO NOT REMOVE - essential for debugging OAuth flow
+         */
+        console.log('🔐 Google OAuth callback triggered');
+        console.log('👤 Profile ID:', profile.id);
+        console.log('📧 Email:', profile.emails?.[0]?.value);
+        console.log('👤 Display Name:', profile.displayName);
+        
         try {
           const email = profile.emails?.[0]?.value;
-          if (!email) return done(new Error('No email'));
+          
+          if (!email) {
+            console.error('❌ No email provided by Google');
+            return done(new Error('No email from Google'));
+          }
 
+          // Check if user exists
           let user = DB.getUserByEmail(email);
+
           if (!user) {
+            /**
+             * LOGGING: New user creation
+             * DO NOT REMOVE - tracks user acquisition
+             */
+            console.log('🆕 Creating new user for:', email);
+            
             const userId = crypto.randomUUID();
             user = DB.createUser({
               id: userId,
@@ -105,134 +213,336 @@ if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECR
               provider_id: profile.id,
               credits: 0,
             });
-            console.log('🆕 User created:', userId);
+            
+            console.log('✅ User created:', userId, 'Credits:', user.credits);
+          } else {
+            console.log('✅ Existing user logged in:', user.id, 'Credits:', user.credits);
           }
+
           done(null, user);
         } catch (error) {
-          done(error as Error);
+          const err = error as Error;
+          console.error('❌ OAuth error:', err.message);
+          console.error('Stack:', err.stack);
+          done(err);
         }
       }
     )
   );
+  
+  console.log('✅ Google OAuth configured');
+} else {
+  console.warn('⚠️  Google OAuth NOT configured - missing CLIENT_ID or CLIENT_SECRET');
 }
 
-// Auth middleware
-const requireAuth = (req: Request, res: Response, next: NextFunction) => {
-  console.log('🔒 Auth check:', req.isAuthenticated());
-  if (req.isAuthenticated()) return next();
+// ============================================================================
+// AUTHENTICATION MIDDLEWARE
+// ============================================================================
+
+/**
+ * Require authentication middleware
+ * Protects routes that need a logged-in user
+ */
+const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
+  /**
+   * LOGGING: Authentication check
+   * DO NOT REMOVE - helps debug protected route access issues
+   */
+  console.log('🔒 Auth check for:', req.path);
+  console.log('🔒 Authenticated:', req.isAuthenticated());
+  console.log('🔒 Session ID:', req.sessionID);
+  console.log('🔒 User:', req.user ? (req.user as User).email : 'none');
+  
+  if (req.isAuthenticated()) {
+    return next();
+  }
+  
+  console.warn('⚠️  Unauthorized access attempt to:', req.path);
   res.status(401).json({ error: 'Authentication required' });
 };
 
-// AUTH ROUTES
-app.get('/auth/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
+// ============================================================================
+// AUTHENTICATION ROUTES
+// ============================================================================
 
+/**
+ * Initiate Google OAuth flow
+ */
+app.get('/auth/google', (req: Request, res: Response, next: NextFunction) => {
+  console.log('🔐 Initiating Google OAuth flow...');
+  passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
+});
+
+/**
+ * Google OAuth callback
+ * User returns here after authorizing on Google
+ */
 app.get('/auth/google/callback',
+  (req: Request, res: Response, next: NextFunction) => {
+    /**
+     * LOGGING: OAuth callback received
+     * DO NOT REMOVE - tracks OAuth flow completion
+     */
+    console.log('🔙 Google OAuth callback received');
+    console.log('📊 Query params:', req.query);
+    next();
+  },
   passport.authenticate('google', { 
     failureRedirect: 'https://phone-lookup-frontend.onrender.com/?login=failed' 
   }),
-  (req: any, res: any) => {
-    console.log('✅ OAuth success');
+  (req: Request, res: Response) => {
+    const user = req.user as User;
+    
+    /**
+     * LOGGING: OAuth success
+     * DO NOT REMOVE - confirms successful authentication
+     */
+    console.log('✅ OAuth successful for:', user.email);
+    console.log('🍪 Session ID:', req.sessionID);
+    console.log('💰 User credits:', user.credits);
+    console.log('🔄 Redirecting to frontend...');
+    
     res.redirect('https://phone-lookup-frontend.onrender.com/?login=success');
   }
 );
 
-app.post('/auth/logout', (req: any, res: any) => {
-  req.logout((err: any) => {
-    if (err) return res.status(500).json({ error: 'Logout failed' });
+/**
+ * Logout endpoint
+ */
+app.post('/auth/logout', (req: Request, res: Response) => {
+  const user = req.user as User | undefined;
+  
+  /**
+   * LOGGING: Logout request
+   * DO NOT REMOVE - tracks user sessions
+   */
+  console.log('👋 Logout requested for:', user?.email || 'unknown');
+  
+  req.logout((err: Error | undefined) => {
+    if (err) {
+      console.error('❌ Logout error:', err);
+      return res.status(500).json({ error: 'Logout failed' });
+    }
+    console.log('✅ Logout successful');
     res.json({ success: true });
   });
 });
 
-app.get('/auth/me', (req: any, res: any) => {
-  console.log('👤 /auth/me - Auth:', req.isAuthenticated());
+/**
+ * Get current authenticated user
+ */
+app.get('/auth/me', (req: Request, res: Response) => {
+  /**
+   * LOGGING: User info request
+   * DO NOT REMOVE - most frequent endpoint, helps debug auth state
+   */
+  console.log('👤 /auth/me called');
+  console.log('🔒 Authenticated:', req.isAuthenticated());
+  console.log('🍪 Session ID:', req.sessionID);
+  console.log('👤 User:', req.user ? (req.user as User).email : 'none');
+  
   if (req.isAuthenticated()) {
-    res.json({ user: req.user });
+    const user = req.user as User;
+    console.log('✅ Returning user data:', user.email, 'Credits:', user.credits);
+    res.json({ user });
   } else {
+    console.log('❌ No authenticated user');
     res.json({ user: null });
   }
 });
 
+// ============================================================================
 // PAYMENT ROUTES
-app.post('/api/payment/create-checkout', requireAuth, async (req: any, res: any) => {
-  console.log('💳 Create checkout');
-  try {
-    const user = req.user as User;
-    const origin = req.headers.origin || 'https://phone-lookup-frontend.onrender.com';
+// ============================================================================
 
+/**
+ * Create Stripe checkout session
+ * Protected: requires authentication
+ */
+app.post('/api/payment/create-checkout', requireAuth, async (req: Request, res: Response) => {
+  const user = req.user as User;
+  
+  /**
+   * LOGGING: Checkout creation
+   * DO NOT REMOVE - tracks payment initiation
+   */
+  console.log('💳 Creating checkout session for:', user.email);
+  console.log('💰 Current credits:', user.credits);
+  
+  try {
+    const origin = req.headers.origin || 'https://phone-lookup-frontend.onrender.com';
+    
+    console.log('🔧 Loading PaymentService...');
     const { PaymentService } = await import('./services/payment.service');
+    
+    console.log('💳 Creating Stripe session...');
     const session = await PaymentService.createCheckoutSession(
       user.id,
       `${origin}/?payment=success`,
       `${origin}/?payment=cancelled`
     );
 
-    console.log('✅ Session created:', session.sessionId);
+    console.log('✅ Checkout session created:', session.sessionId);
+    console.log('🔗 Checkout URL:', session.url);
+    
     res.json(session);
-  } catch (error: any) {
-    console.error('❌ Checkout error:', error.message);
-    res.status(500).json({ error: error.message });
+  } catch (error) {
+    const err = error as Error;
+    console.error('❌ Checkout creation error:', err.message);
+    console.error('Stack:', err.stack);
+    res.status(500).json({ error: err.message });
   }
 });
 
-// LOOKUP ROUTE
-app.post('/api/lookup', requireAuth, async (req: any, res: any): Promise<void> => {
+// ============================================================================
+// PHONE LOOKUP ROUTES
+// ============================================================================
+
+/**
+ * Phone lookup endpoint
+ * Protected: requires authentication and credits
+ */
+app.post('/api/lookup', requireAuth, async (req: Request, res: Response): Promise<void> => {
+  const user = req.user as User;
+  const { phoneNumber, countryCode } = req.body;
+
+  /**
+   * LOGGING: Lookup request
+   * DO NOT REMOVE - tracks API usage and helps debug lookup issues
+   */
+  console.log('📞 Lookup request from:', user.email);
+  console.log('📞 Phone:', phoneNumber, 'Country:', countryCode);
+  console.log('💰 User credits before:', user.credits);
+
   try {
-    const { phoneNumber, countryCode } = req.body;
-    const user = req.user as User;
-
-    console.log('📞 Lookup:', phoneNumber);
-
     if (!phoneNumber) {
+      console.warn('⚠️  No phone number provided');
       res.status(400).json({ error: 'Phone number required' });
       return;
     }
 
-    const cached = DB.getCachedLookup(user.id, phoneNumber);
+    const normalizedNumber = phoneNumber.trim();
+
+    // Check cache first
+    console.log('💾 Checking cache for:', normalizedNumber);
+    const cached = DB.getCachedLookup(user.id, normalizedNumber);
+    
     if (cached) {
-      console.log('💾 Cache hit');
-      res.json({ ...JSON.parse(cached.lookup_data), fromCache: true });
+      /**
+       * LOGGING: Cache hit
+       * DO NOT REMOVE - tracks cache effectiveness and cost savings
+       */
+      console.log('✅ Cache hit! Returning cached data (no credit used)');
+      const cachedData = JSON.parse(cached.lookup_data);
+      res.json({ ...cachedData, fromCache: true });
       return;
     }
+    
+    console.log('❌ Cache miss - new lookup required');
 
+    // Check credits
     const currentUser = DB.getUser(user.id);
+    console.log('💰 Current user credits:', currentUser?.credits);
+    
     if (!currentUser || currentUser.credits < 1) {
-      console.log('❌ No credits');
-      res.status(402).json({ error: 'Insufficient credits', credits: currentUser?.credits || 0 });
+      console.warn('❌ Insufficient credits for user:', user.email);
+      res.status(402).json({ 
+        error: 'Insufficient credits', 
+        credits: currentUser?.credits || 0 
+      });
       return;
     }
 
-    if (!DB.deductCredit(user.id)) {
-      res.status(402).json({ error: 'Failed to deduct' });
+    // Deduct credit (atomic operation)
+    console.log('💸 Deducting 1 credit...');
+    const deducted = DB.deductCredit(user.id);
+    
+    if (!deducted) {
+      console.error('❌ Failed to deduct credit (race condition or no credits)');
+      res.status(402).json({ error: 'Failed to deduct credit' });
       return;
     }
+    
+    console.log('✅ Credit deducted successfully');
+    console.log('💰 New balance:', (currentUser.credits - 1));
 
-    console.log('🔍 Performing lookup...');
+    // Perform lookup
+    console.log('🔍 Performing IPQS lookup...');
     const phoneInfo = await PhoneLookupService.lookup(phoneNumber, countryCode);
-    DB.saveLookup(user.id, phoneNumber, countryCode, phoneInfo);
+    console.log('✅ Lookup complete - Valid:', phoneInfo.valid);
+    console.log('📊 Owner:', phoneInfo.ownerName || 'N/A');
+    console.log('📊 Fraud Score:', phoneInfo.fraudScore);
 
-    console.log('✅ Lookup complete');
+    // Save to cache
+    console.log('💾 Saving to cache for future free re-fetches...');
+    DB.saveLookup(user.id, normalizedNumber, countryCode, phoneInfo);
+    console.log('✅ Cached successfully');
+
     res.json({ ...phoneInfo, fromCache: false });
-  } catch (error: any) {
-    console.error('❌ Error:', error);
+  } catch (error) {
+    const err = error as Error;
+    console.error('❌ Lookup error:', err.message);
+    console.error('Stack:', err.stack);
     res.status(500).json({ error: 'Lookup failed' });
   }
 });
 
-// HEALTH
-app.get('/api/health', (req: any, res: any) => {
-  res.json({
+// ============================================================================
+// HEALTH CHECK
+// ============================================================================
+
+/**
+ * Health check endpoint
+ * Used by Render and frontend to verify service status
+ */
+app.get('/api/health', (req: Request, res: Response) => {
+  /**
+   * LOGGING: Health check
+   * DO NOT REMOVE - helps monitor service availability
+   */
+  console.log('💚 Health check called from:', req.headers['user-agent']?.substring(0, 50));
+  
+  const health = {
     status: 'ok',
+    timestamp: new Date().toISOString(),
     apiConfigured: !!process.env.SECRET_IPQS_API_KEY,
     stripeConfigured: !!process.env.SECRET_STRIPE_SECRET_KEY,
     googleAuthConfigured: !!process.env.SECRET_GOOGLE_CLIENT_ID,
     webhookSecretConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
-  });
+  };
+  
+  console.log('💚 Health status:', health);
+  res.json(health);
 });
 
+// ============================================================================
+// SERVER STARTUP
+// ============================================================================
+
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`✅ Server running on port ${PORT}`);
-  console.log('✅ IPQS:', !!process.env.SECRET_IPQS_API_KEY);
-  console.log('✅ Stripe:', !!process.env.SECRET_STRIPE_SECRET_KEY);
-  console.log('✅ Google:', !!process.env.SECRET_GOOGLE_CLIENT_ID);
-  console.log('✅ Webhook Secret:', !!process.env.STRIPE_WEBHOOK_SECRET);
+  /**
+   * LOGGING: Server started
+   * DO NOT REMOVE - confirms successful startup and shows configuration
+   */
+  console.log(`
+╔════════════════════════════════════════════════════════════╗
+║  📞 Phone Lookup Pro - Server Running                      ║
+║                                                            ║
+║  Port: ${PORT}                                             ║
+║  Environment: ${process.env.NODE_ENV || 'development'}    ║
+║                                                            ║
+║  Configuration Status:                                     ║
+║  ${process.env.SECRET_IPQS_API_KEY ? '✅' : '❌'} IPQualityScore API                                  ║
+║  ${process.env.SECRET_STRIPE_SECRET_KEY ? '✅' : '❌'} Stripe Secret Key                                  ║
+║  ${process.env.SECRET_GOOGLE_CLIENT_ID ? '✅' : '❌'} Google OAuth Client                                ║
+║  ${process.env.STRIPE_WEBHOOK_SECRET ? '✅' : '❌'} Stripe Webhook Secret                              ║
+║                                                            ║
+║  🔍 Logging: ENABLED (production debugging)               ║
+║  ⚠️  DO NOT DISABLE LOGS - required for monitoring        ║
+╚════════════════════════════════════════════════════════════╝
+  `);
+  
+  console.log('🌐 Server ready to accept connections');
+  console.log('📍 Webhook endpoint: /api/payment/webhook');
+  console.log('📍 Health check: /api/health');
 });
