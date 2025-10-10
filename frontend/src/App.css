@@ -31,8 +31,7 @@ html, body {
   margin: 0 auto;
   background: rgba(13, 17, 23, 0.95);
   border: 2px solid #58d68d;
-  box-shadow: 0 0 50px rgba(88, 214, 141, 0.15);
-  padding: clamp(25px, 4vw, 50px);
+  box-shadow: 0 0 50px rgba(88, 214, 141, 0.15);  
 }
 
 .header {
