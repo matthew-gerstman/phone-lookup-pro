@@ -219,3 +219,58 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('✅ Stripe:', !!process.env.SECRET_STRIPE_SECRET_KEY);
   console.log('✅ Google:', !!process.env.SECRET_GOOGLE_CLIENT_ID);
 });
+
+// PAYMENT ROUTES
+app.post('/api/payment/create-checkout', requireAuth, async (req: any, res: any) => {
+  console.log('💳 Create checkout requested');
+  console.log('👤 User:', (req.user as User).email);
+  
+  try {
+    const user = req.user as User;
+    const origin = req.headers.origin || 'https://phone-lookup-frontend.onrender.com';
+
+    console.log('🔧 Loading PaymentService...');
+    const { PaymentService } = await import('./services/payment.service');
+    
+    console.log('💳 Creating Stripe session...');
+    const session = await PaymentService.createCheckoutSession(
+      user.id,
+      `${origin}/?payment=success`,
+      `${origin}/?payment=cancelled`
+    );
+
+    console.log('✅ Checkout session created:', session.sessionId);
+    res.json(session);
+  } catch (error: any) {
+    console.error('❌ Checkout error:', error.message);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/payment/webhook',
+  express.raw({ type: 'application/json' }),
+  async (req: any, res: any) => {
+    console.log('🪝 Stripe webhook received');
+    
+    try {
+      const signature = req.headers['stripe-signature'] as string;
+      console.log('🔐 Signature present:', !!signature);
+      
+      const { PaymentService } = await import('./services/payment.service');
+      const success = await PaymentService.processWebhook(req.body, signature);
+
+      if (success) {
+        console.log('✅ Webhook processed successfully');
+        res.json({ received: true });
+      } else {
+        console.log('⚠️  Webhook processing returned false');
+        res.status(400).json({ error: 'Webhook processing failed' });
+      }
+    } catch (error: any) {
+      console.error('❌ Webhook error:', error.message);
+      res.status(400).json({ error: error.message });
+    }
+  }
+);
+
+console.log('✅ Payment routes added');
