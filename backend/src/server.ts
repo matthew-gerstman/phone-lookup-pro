@@ -187,9 +187,9 @@ app.get('/auth/google', passport.authenticate('google', {
  */
 app.get(
   '/auth/google/callback',
-  passport.authenticate('google', { failureRedirect: '/?login=failed' }),
+  passport.authenticate('google', { failureRedirect: 'https://phone-lookup-frontend.onrender.com/?login=failed' }),
   (req, res) => {
-    res.redirect('/?login=success');
+    res.redirect('https://phone-lookup-frontend.onrender.com/?login=success');
   }
 );
 
