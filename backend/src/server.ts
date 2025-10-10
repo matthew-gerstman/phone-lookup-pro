@@ -126,7 +126,7 @@ console.log('✅ Middleware configured');
  * Serialize user for session storage
  * Only store user ID to keep session lightweight
  */
-passport.serializeUser((user: Express.User, done: (err: any, id?: string) => void) => {
+passport.serializeUser((user: any, done: (err: any, id?: string) => void) => {
   const typedUser = user as User;
   /**
    * LOGGING: User serialization
@@ -140,7 +140,7 @@ passport.serializeUser((user: Express.User, done: (err: any, id?: string) => voi
  * Deserialize user from session
  * Fetch full user data from database on each request
  */
-passport.deserializeUser((id: string, done: (err: any, user?: Express.User | false | null) => void) => {
+passport.deserializeUser((id: string, done: (err: any, user?: any) => void) => {
   /**
    * LOGGING: User deserialization
    * DO NOT REMOVE - helps debug authentication persistence
