@@ -546,3 +546,65 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('📍 Webhook endpoint: /api/payment/webhook');
   console.log('📍 Health check: /api/health');
 });
+
+// ============================================================================
+// HISTORY ROUTES
+// ============================================================================
+
+/**
+ * Get user's lookup history
+ * Returns recent lookups with cached data
+ */
+app.get('/api/history', requireAuth, (req: Request, res: Response) => {
+  const user = req.user as User;
+  
+  /**
+   * LOGGING: History request
+   * DO NOT REMOVE - tracks feature usage
+   */
+  console.log('📜 History requested by:', user.email);
+  
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const history = DB.getUserLookups(user.id, limit);
+    
+    console.log('✅ Returning', history.length, 'lookup records');
+    
+    // Transform for frontend
+    const formattedHistory = history.map(record => ({
+      id: record.id,
+      phoneNumber: record.phone_number,
+      countryCode: record.country_code,
+      data: JSON.parse(record.lookup_data),
+      createdAt: record.created_at,
+    }));
+    
+    res.json(formattedHistory);
+  } catch (error) {
+    const err = error as Error;
+    console.error('❌ History error:', err.message);
+    res.status(500).json({ error: 'Failed to fetch history' });
+  }
+});
+
+/**
+ * Get user's transaction history
+ * Returns payment records
+ */
+app.get('/api/transactions', requireAuth, (req: Request, res: Response) => {
+  const user = req.user as User;
+  
+  console.log('💳 Transactions requested by:', user.email);
+  
+  try {
+    const transactions = DB.getUserTransactions(user.id);
+    console.log('✅ Returning', transactions.length, 'transactions');
+    res.json(transactions);
+  } catch (error) {
+    const err = error as Error;
+    console.error('❌ Transaction history error:', err.message);
+    res.status(500).json({ error: 'Failed to fetch transactions' });
+  }
+});
+
+console.log('✅ History routes registered');

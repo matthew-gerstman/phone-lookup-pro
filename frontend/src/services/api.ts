@@ -1,32 +1,65 @@
 /**
  * API Service Layer
- * WITH COMPREHENSIVE LOGGING FOR PRODUCTION DEBUGGING
+ * WITH COMPREHENSIVE LOGGING AND BETTER ERROR MESSAGES
  */
 
-import type { User, PhoneData, CountryCode, APIError } from '../types';
+import type { User, PhoneData, CountryCode } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 console.log('🔧 API Service initialized');
 console.log('🌐 API_URL:', API_URL);
-console.log('🔑 Stripe Key configured:', !!import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
+
+/**
+ * Custom error class with user-friendly messages
+ */
+class APIErrorWithMessage extends Error {
+  constructor(
+    message: string,
+    public userMessage: string,
+    public statusCode?: number
+  ) {
+    super(message);
+    this.name = 'APIError';
+  }
+}
 
 export class API {
+  /**
+   * Handle API errors with user-friendly messages
+   */
+  private static handleError(error: any, context: string): never {
+    console.error(`❌ ${context} error:`, error);
+    
+    if (error instanceof APIErrorWithMessage) {
+      throw error;
+    }
+    
+    if (error.message) {
+      throw new APIErrorWithMessage(error.message, error.message);
+    }
+    
+    throw new APIErrorWithMessage(
+      `${context} failed`,
+      'Something went wrong. Please try again.'
+    );
+  }
+
+  /**
+   * Get current authenticated user
+   */
   static async getCurrentUser(): Promise<User | null> {
     console.log('👤 Fetching current user...');
-    console.log('📡 Request to:', `${API_URL}/auth/me`);
     
     try {
       const response = await fetch(`${API_URL}/auth/me`, {
         credentials: 'include',
       });
       
-      console.log('📨 Response status:', response.status);
-      console.log('🍪 Response headers:', Object.fromEntries(response.headers.entries()));
+      console.log('📨 /auth/me response:', response.status);
       
       const data = await response.json();
-      console.log('📦 Response data:', data);
-      console.log('👤 User:', data.user ? `${data.user.email} (${data.user.credits} credits)` : 'null');
+      console.log('👤 User data:', data.user ? `${data.user.email} (${data.user.credits} credits)` : 'null');
       
       return data.user;
     } catch (error) {
@@ -35,73 +68,185 @@ export class API {
     }
   }
 
+  /**
+   * Perform phone lookup
+   */
   static async lookupPhone(
     phoneNumber: string,
     countryCode: CountryCode
   ): Promise<PhoneData> {
-    console.log('📞 Looking up phone:', phoneNumber, countryCode);
-    console.log('📡 Request to:', `${API_URL}/api/lookup`);
+    console.log('📞 Looking up:', phoneNumber, countryCode);
     
-    const response = await fetch(`${API_URL}/api/lookup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ phoneNumber, countryCode }),
-    });
+    try {
+      const response = await fetch(`${API_URL}/api/lookup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ phoneNumber, countryCode }),
+      });
 
-    console.log('📨 Lookup response status:', response.status);
-    
-    const data = await response.json();
-    console.log('📦 Lookup data:', data);
+      console.log('📨 Lookup response:', response.status);
+      
+      const data = await response.json();
 
-    if (!response.ok) {
-      console.error('❌ Lookup failed:', data);
-      if (response.status === 402) {
-        throw new Error('Insufficient credits! Buy more to continue.');
+      if (!response.ok) {
+        console.error('❌ Lookup failed:', data);
+        
+        // Better error messages based on status code
+        if (response.status === 401) {
+          throw new APIErrorWithMessage(
+            'Unauthorized',
+            'Please sign in to perform lookups',
+            401
+          );
+        }
+        
+        if (response.status === 402) {
+          throw new APIErrorWithMessage(
+            'Insufficient credits',
+            `You need credits to perform lookups. You have ${data.credits || 0} credits remaining. Buy more to continue!`,
+            402
+          );
+        }
+        
+        if (response.status === 400) {
+          throw new APIErrorWithMessage(
+            'Invalid input',
+            'Please enter a valid phone number (e.g., +1-555-123-4567 or (555) 123-4567)',
+            400
+          );
+        }
+        
+        throw new APIErrorWithMessage(
+          data.error || 'Lookup failed',
+          data.error || 'Unable to lookup phone number. Please try again.',
+          response.status
+        );
       }
-      throw new Error((data as APIError).error || 'Lookup failed');
-    }
 
-    console.log('✅ Lookup successful, fromCache:', data.fromCache);
-    return data as PhoneData;
+      console.log('✅ Lookup successful');
+      console.log('💾 From cache:', data.fromCache);
+      console.log('📊 Valid:', data.valid, 'Owner:', data.ownerName || 'N/A');
+      
+      return data as PhoneData;
+    } catch (error) {
+      this.handleError(error, 'Phone lookup');
+    }
   }
 
+  /**
+   * Get lookup history
+   */
+  static async getHistory(limit: number = 50): Promise<any[]> {
+    console.log('📜 Fetching lookup history...');
+    
+    try {
+      const response = await fetch(`${API_URL}/api/history?limit=${limit}`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch history');
+      }
+
+      const data = await response.json();
+      console.log('✅ History loaded:', data.length, 'records');
+      return data;
+    } catch (error) {
+      this.handleError(error, 'History fetch');
+    }
+  }
+
+  /**
+   * Get transaction history
+   */
+  static async getTransactions(): Promise<any[]> {
+    console.log('💳 Fetching transactions...');
+    
+    try {
+      const response = await fetch(`${API_URL}/api/transactions`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch transactions');
+      }
+
+      const data = await response.json();
+      console.log('✅ Transactions loaded:', data.length, 'records');
+      return data;
+    } catch (error) {
+      this.handleError(error, 'Transaction fetch');
+    }
+  }
+
+  /**
+   * Create Stripe checkout session
+   */
   static async createCheckoutSession(): Promise<{ sessionId: string; url: string }> {
     console.log('💳 Creating checkout session...');
     
-    const response = await fetch(`${API_URL}/api/payment/create-checkout`, {
-      method: 'POST',
-      credentials: 'include',
-    });
+    try {
+      const response = await fetch(`${API_URL}/api/payment/create-checkout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
 
-    console.log('📨 Checkout response status:', response.status);
+      console.log('📨 Checkout response:', response.status);
 
-    if (!response.ok) {
-      console.error('❌ Checkout creation failed');
-      throw new Error('Failed to create checkout session');
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new APIErrorWithMessage(
+            'Unauthorized',
+            'Please sign in to purchase credits',
+            401
+          );
+        }
+        
+        throw new Error('Failed to create checkout session');
+      }
+
+      const data = await response.json();
+      console.log('✅ Checkout session created');
+      return data;
+    } catch (error) {
+      this.handleError(error, 'Checkout');
     }
-
-    const data = await response.json();
-    console.log('✅ Checkout session created:', data.sessionId);
-    return data;
   }
 
+  /**
+   * Logout current user
+   */
   static async logout(): Promise<void> {
     console.log('👋 Logging out...');
     
-    await fetch(`${API_URL}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    
-    console.log('✅ Logged out');
+    try {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      
+      console.log('✅ Logged out successfully');
+    } catch (error) {
+      console.error('❌ Logout error:', error);
+      // Don't throw - logout should always succeed from user perspective
+    }
   }
 
+  /**
+   * Health check
+   */
   static async healthCheck(): Promise<any> {
     console.log('💚 Health check...');
-    const response = await fetch(`${API_URL}/api/health`);
-    const data = await response.json();
-    console.log('💚 Health:', data);
-    return data;
+    
+    try {
+      const response = await fetch(`${API_URL}/api/health`);
+      const data = await response.json();
+      console.log('💚 Health:', data);
+      return data;
+    } catch (error) {
+      console.error('❌ Health check failed:', error);
+      return { status: 'error' };
+    }
   }
 }

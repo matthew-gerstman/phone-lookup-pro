@@ -453,3 +453,132 @@ button:disabled {
     flex: 1;
   }
 }
+
+/* Loading overlay for payment redirect */
+.loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(13, 17, 23, 0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.loading-card {
+  background: rgba(22, 27, 34, 0.9);
+  border: 3px solid #58d68d;
+  padding: 50px;
+  text-align: center;
+  box-shadow: 0 0 50px rgba(88, 214, 141, 0.3);
+}
+
+.loading-hint {
+  color: #7dcea0;
+  font-size: 14px;
+  margin-top: 15px;
+}
+
+/* Panel header with history toggle */
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.history-toggle {
+  background: rgba(88, 214, 141, 0.1);
+  border: 2px solid #58d68d;
+  color: #58d68d;
+  padding: 10px 20px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.history-toggle:hover {
+  background: rgba(88, 214, 141, 0.2);
+  transform: translateY(-2px);
+}
+
+/* Button loading state */
+button.loading {
+  position: relative;
+  color: transparent;
+}
+
+.spinner-small {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(88, 214, 141, 0.3);
+  border-top-color: #58d68d;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Better error styling */
+.error {
+  animation: shake 0.5s;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-10px); }
+  75% { transform: translateX(10px); }
+}
+
+.error strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+/* Cache notice enhancement */
+.cache-notice {
+  background: rgba(88, 214, 141, 0.15);
+  border: 2px solid #58d68d;
+  color: #58d68d;
+  padding: 15px 20px;
+  margin-bottom: 25px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  animation: slideIn 0.5s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Mobile responsive updates */
+@media (max-width: 640px) {
+  .panel-header {
+    flex-direction: column;
+    gap: 15px;
+    align-items: stretch;
+  }
+  
+  .history-toggle {
+    width: 100%;
+  }
+}

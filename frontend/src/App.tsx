@@ -1,71 +1,38 @@
 /**
-console.log("🚀 App.tsx loaded");
  * App Component - Main Application
- * 
- * Root component that orchestrates the entire application.
- * 
- * Architecture:
- * - Conditional rendering based on auth state
- * - Service layer for API calls
- * - Custom hooks for state management
- * - Component composition for clean code
- * 
- * Flow:
- * 1. Check authentication (useAuth hook)
- * 2. Show LoginScreen if not authenticated
- * 3. Show main app if authenticated
- * 4. Handle phone lookups, payments, and state updates
+ * WITH LOADING STATES AND LOOKUP HISTORY
  */
 
 import React, { useState } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { LoginScreen } from './components/LoginScreen';
 import { UserBar } from './components/UserBar';
+import { LookupHistory } from './components/LookupHistory';
 import { API } from './services/api';
 import type { PhoneData, CountryCode } from './types';
 import './App.css';
 
-function App() {
-  // ============================================================================
-  // STATE MANAGEMENT
-  // ============================================================================
-  
-  /**
-   * Authentication state from custom hook
-   * Automatically fetches user on mount
-   */
-  const { user, loading: authLoading, refreshUser } = useAuth();
-  console.log("📊 App render - user:", user?.email, "loading:", authLoading);
+console.log('🚀 App.tsx loaded');
 
-  /**
-   * Phone lookup form state
-   */
+function App() {
+  const { user, loading: authLoading, refreshUser } = useAuth();
+  
   const [phoneNumber, setPhoneNumber] = useState('');
   const [country, setCountry] = useState<CountryCode>('US');
-
-  /**
-   * Lookup results and loading state
-   */
   const [phoneData, setPhoneData] = useState<PhoneData | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
 
-  // ============================================================================
-  // EVENT HANDLERS
-  // ============================================================================
+  console.log('📊 App render - User:', user?.email, 'Auth loading:', authLoading);
 
   /**
-   * Handle phone lookup submission
-   * 
-   * Flow:
-   * 1. Validate input
-   * 2. Call API (may use cache or deduct credit)
-   * 3. Display results
-   * 4. Refresh user to update credit balance
+   * Handle phone lookup with loading state
    */
   const handleLookup = async (e: React.FormEvent) => {
-    console.log("📞 handleLookup called with:", phoneNumber, country);
     e.preventDefault();
+    console.log('📞 handleLookup called');
     
     if (!phoneNumber.trim()) {
       setError('Please enter a phone number');
@@ -77,54 +44,62 @@ function App() {
     setPhoneData(null);
 
     try {
-      // Perform lookup (may come from cache)
       const data = await API.lookupPhone(phoneNumber, country);
       setPhoneData(data);
-
-      // Refresh user to update credit balance
-      await refreshUser();
+      await refreshUser(); // Update credit balance
     } catch (err: any) {
-      setError(err.message || 'Lookup failed');
+      console.error('❌ Lookup error:', err);
+      setError(err.userMessage || err.message || 'Lookup failed. Please try again.');
     } finally {
       setLookupLoading(false);
     }
   };
 
   /**
-   * Handle buy credits button
-   * Redirects to Stripe Checkout
+   * Handle buy credits with loading state
    */
   const handleBuyCredits = async () => {
-    console.log("💳 handleBuyCredits called");
+    console.log('💳 handleBuyCredits called');
+    
+    setPaymentLoading(true);
+    setError('');
+
     try {
       const { url } = await API.createCheckoutSession();
+      console.log('🔗 Redirecting to Stripe:', url);
       window.location.href = url;
-    } catch (err) {
-      setError('Failed to create checkout session');
+    } catch (err: any) {
+      console.error('❌ Payment error:', err);
+      setError(err.userMessage || 'Failed to create checkout session. Please try again.');
+      setPaymentLoading(false);
     }
   };
 
   /**
    * Handle logout
-   * Calls API and refreshes auth state
    */
   const handleLogout = async () => {
-    console.log("👋 handleLogout called");
+    console.log('👋 handleLogout called');
+    
     try {
       await API.logout();
       await refreshUser();
     } catch (err) {
-      console.error('Logout failed:', err);
+      console.error('❌ Logout error:', err);
     }
   };
 
-  // ============================================================================
-  // RENDER
-  // ============================================================================
-
   /**
-   * Show loading state while checking authentication
+   * Handle selecting lookup from history
    */
+  const handleSelectHistory = (data: PhoneData) => {
+    console.log('📋 Selected from history:', data.formatted?.international);
+    setPhoneData(data);
+    setShowHistory(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Loading state
   if (authLoading) {
     return (
       <div className="app">
@@ -138,9 +113,7 @@ function App() {
     );
   }
 
-  /**
-   * Show login screen if not authenticated
-   */
+  // Login screen
   if (!user) {
     return (
       <div className="app">
@@ -155,96 +128,113 @@ function App() {
     );
   }
 
-  /**
-   * Main authenticated app
-   */
   const hasOwner = phoneData?.ownerName && phoneData.ownerName.trim() !== '';
 
   return (
     <div className="app">
       <div className="container">
-        {/* Header */}
         <header className="header">
           <h1>⬡ SIGINT SYSTEM ⬡</h1>
           <p className="subtitle">Phone Intelligence & Threat Analysis</p>
         </header>
 
-        {/* User info bar with credits */}
         <UserBar 
           user={user} 
           onBuyCredits={handleBuyCredits}
           onLogout={handleLogout}
         />
 
-        {/* Search form */}
+        {/* Payment loading overlay */}
+        {paymentLoading && (
+          <div className="loading-overlay">
+            <div className="loading-card">
+              <div className="scanner" />
+              <div className="loader-text">Redirecting to Stripe Checkout...</div>
+              <p className="loading-hint">Please wait...</p>
+            </div>
+          </div>
+        )}
+
         <section className="search-panel">
-          <h2 className="panel-title">Target Acquisition</h2>
-          <form className="search-box" onSubmit={handleLookup}>
-            <div className="input-group">
-              <label htmlFor="phone">Target Phone Number</label>
-              <input
-                id="phone"
-                type="tel"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="Enter number..."
-                disabled={lookupLoading}
-                required
-              />
-            </div>
-            
-            <div className="input-group">
-              <label htmlFor="country">Region</label>
-              <select
-                id="country"
-                value={country}
-                onChange={(e) => setCountry(e.target.value as CountryCode)}
-                disabled={lookupLoading}
-              >
-                <option value="US">🇺🇸 United States</option>
-                <option value="GB">🇬🇧 United Kingdom</option>
-                <option value="CA">🇨🇦 Canada</option>
-                <option value="AU">🇦🇺 Australia</option>
-                <option value="IN">🇮🇳 India</option>
-              </select>
-            </div>
-            
+          <div className="panel-header">
+            <h2 className="panel-title">Target Acquisition</h2>
             <button 
-              type="submit" 
-              disabled={lookupLoading || user.credits < 1}
-              title={user.credits < 1 ? 'Buy credits to perform lookups' : 'Analyze phone number'}
+              onClick={() => setShowHistory(!showHistory)}
+              className="history-toggle"
+              type="button"
             >
-              {lookupLoading ? 'Analyzing...' : user.credits < 1 ? 'No Credits' : 'Analyze'}
+              {showHistory ? '🔍 New Search' : '📜 History'}
             </button>
-          </form>
+          </div>
+
+          {!showHistory ? (
+            <form className="search-box" onSubmit={handleLookup}>
+              <div className="input-group">
+                <label htmlFor="phone">Target Phone Number</label>
+                <input
+                  id="phone"
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  placeholder="e.g., +1-555-123-4567 or (555) 123-4567"
+                  disabled={lookupLoading}
+                  required
+                />
+              </div>
+              
+              <div className="input-group">
+                <label htmlFor="country">Region</label>
+                <select
+                  id="country"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value as CountryCode)}
+                  disabled={lookupLoading}
+                >
+                  <option value="US">🇺🇸 United States</option>
+                  <option value="GB">🇬🇧 United Kingdom</option>
+                  <option value="CA">🇨🇦 Canada</option>
+                  <option value="AU">🇦🇺 Australia</option>
+                  <option value="IN">🇮🇳 India</option>
+                </select>
+              </div>
+              
+              <button 
+                type="submit" 
+                disabled={lookupLoading || user.credits < 1}
+                title={user.credits < 1 ? 'Buy credits to perform lookups' : 'Analyze phone number'}
+                className={lookupLoading ? 'loading' : ''}
+              >
+                {lookupLoading ? (
+                  <>
+                    <span className="spinner-small" />
+                    Analyzing...
+                  </>
+                ) : user.credits < 1 ? (
+                  'No Credits - Buy Above'
+                ) : (
+                  'Analyze'
+                )}
+              </button>
+            </form>
+          ) : (
+            <LookupHistory onSelectLookup={handleSelectHistory} />
+          )}
         </section>
 
-        {/* Loading state */}
-        {lookupLoading && (
-          <div className="loader">
-            <div className="scanner" />
-            <div className="loader-text">Scanning Target... Analyzing Threat Level...</div>
-          </div>
-        )}
-
-        {/* Error display */}
         {error && (
           <div className="error" role="alert">
-            ERROR: {error}
+            <strong>⚠️ Error:</strong> {error}
           </div>
         )}
 
-        {/* Results */}
-        {phoneData && (
+        {phoneData && !showHistory && (
           <div className="results">
-            {/* Cache notice */}
             {phoneData.fromCache && (
               <div className="cache-notice">
-                ℹ️ Retrieved from cache (no credit used)
+                💾 Retrieved from cache (no credit used) - This is a free re-fetch!
               </div>
             )}
 
-            {/* Owner section */}
             <section className={`section owner ${!hasOwner ? 'no-name-section' : ''}`}>
               <h2 className="section-title">⬢ Registered Identity</h2>
               <div className={`owner-name ${!hasOwner ? 'no-name' : ''}`}>
@@ -252,7 +242,6 @@ function App() {
               </div>
             </section>
 
-            {/* Threat assessment */}
             <section className="section">
               <h2 className="section-title">⬢ Threat Assessment</h2>
               <div className="fraud-score-card">
@@ -275,7 +264,6 @@ function App() {
               </div>
             </section>
 
-            {/* Phone details */}
             <section className="section">
               <h2 className="section-title">⬢ Phone Details</h2>
               <div className="result-grid">
@@ -295,17 +283,17 @@ function App() {
                 
                 <div className="result-item">
                   <div className="result-label">Carrier</div>
-                  <div className="result-value">{phoneData.carrier || 'N/A'}</div>
+                  <div className="result-value">{phoneData.carrier || 'Unknown'}</div>
                 </div>
                 
                 <div className="result-item">
                   <div className="result-label">Location</div>
-                  <div className="result-value">{phoneData.location || 'N/A'}</div>
+                  <div className="result-value">{phoneData.location || 'Unknown'}</div>
                 </div>
                 
                 <div className="result-item">
                   <div className="result-label">Type</div>
-                  <div className="result-value">{phoneData.type || 'N/A'}</div>
+                  <div className="result-value">{phoneData.type || 'Unknown'}</div>
                 </div>
                 
                 <div className="result-item">
