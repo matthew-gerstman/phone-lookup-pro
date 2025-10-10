@@ -239,8 +239,13 @@ app.get('/api/health', (req: Request, res: Response) => {
 });
 
 // Serve React frontend static files
-const frontendPath = path.join(__dirname, '../../frontend-build');
+const frontendPath = path.join(__dirname, '../frontend-build');
 console.log('📁 Serving frontend from:', frontendPath);
+console.log('📂 Frontend directory exists:', require('fs').existsSync(frontendPath));
+if (require('fs').existsSync(frontendPath)) {
+  const files = require('fs').readdirSync(frontendPath);
+  console.log('📄 Files in frontend dir:', files.join(', '));
+}
 
 app.use(express.static(frontendPath));
 
