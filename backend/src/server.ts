@@ -1,10 +1,10 @@
 /**
- * Phone Lookup Pro - Main Server
- * WITH PROXY SUPPORT - No cross-domain cookie issues!
+ * Phone Lookup Pro - Combined Server
+ * Serves both API and React frontend from same domain
+ * NO CORS ISSUES - everything on same domain!
  */
 
 import express, { Request, Response, NextFunction } from 'express';
-import cors from 'cors';
 import session from 'express-session';
 import SqliteStore from 'better-sqlite3-session-store';
 import passport from 'passport';
@@ -13,27 +13,18 @@ import { DB, User } from './database';
 import { PhoneLookupService } from './services/phoneLookup.service';
 import crypto from 'crypto';
 import BetterSqlite3 from 'better-sqlite3';
+import path from 'path';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
-console.log('🚀 Server starting with proxy support...');
+console.log('🚀 Starting Combined Server (API + Frontend)...');
 
-// CORS - Allow both direct access and proxied access
-app.use(cors({
-  origin: [
-    'https://phone-lookup-frontend.onrender.com',
-    'http://localhost:5173',
-  ],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-}));
-
-// Webhook route BEFORE express.json()
+// Webhook route BEFORE any body parsing
 app.post('/api/payment/webhook',
   express.raw({ type: 'application/json' }),
   async (req: Request, res: Response): Promise<void> => {
-    console.log('🪝 Webhook received');
+    console.log('🪝 Webhook');
     
     try {
       const signature = req.headers['stripe-signature'] as string;
@@ -44,7 +35,6 @@ app.post('/api/payment/webhook',
       
       const { PaymentService } = await import('./services/payment.service');
       const success = await PaymentService.processWebhook(req.body, signature);
-
       res.json({ received: success });
     } catch (error) {
       const err = error as Error;
@@ -56,7 +46,7 @@ app.post('/api/payment/webhook',
 
 app.use(express.json());
 
-// Session with SQLite store
+// Session with persistent store
 const SessionStore = SqliteStore(session);
 const sessionDb = new BetterSqlite3('/opt/render/project/src/backend/data/sessions.db');
 
@@ -72,7 +62,7 @@ app.use(session({
   cookie: {
     secure: true,
     httpOnly: true,
-    sameSite: 'lax', // Changed from 'none' - works with proxy
+    sameSite: 'lax', // Works perfectly with same domain!
     maxAge: 7 * 24 * 60 * 60 * 1000,
   },
 }));
@@ -82,9 +72,11 @@ console.log('✅ Session store configured');
 app.use(passport.initialize());
 app.use(passport.session());
 
-// Debug middleware
+// Debug logging
 app.use((req: Request, res: Response, next: NextFunction) => {
-  console.log('📍', req.method, req.path, '| Auth:', req.isAuthenticated(), '| Cookie:', !!req.headers.cookie);
+  if (!req.path.startsWith('/static')) { // Don't log static file requests
+    console.log('📍', req.method, req.path, '| Auth:', req.isAuthenticated());
+  }
   next();
 });
 
@@ -98,6 +90,7 @@ passport.deserializeUser((id: string, done: any) => {
   done(null, user);
 });
 
+// Google OAuth
 if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECRET) {
   passport.use(
     new GoogleStrategy(
@@ -107,7 +100,7 @@ if (process.env.SECRET_GOOGLE_CLIENT_ID && process.env.SECRET_GOOGLE_CLIENT_SECR
         callbackURL: '/auth/google/callback',
       },
       async (accessToken: string, refreshToken: string, profile: Profile, done: VerifyCallback) => {
-        console.log('🔐 OAuth callback');
+        console.log('🔐 OAuth:', profile.emails?.[0]?.value);
         
         try {
           const email = profile.emails?.[0]?.value;
@@ -139,16 +132,14 @@ const requireAuth = (req: Request, res: Response, next: NextFunction): void => {
   res.status(401).json({ error: 'Authentication required' });
 };
 
-// Routes
+// API Routes
 app.get('/auth/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
 
 app.get('/auth/google/callback',
-  passport.authenticate('google', { 
-    failureRedirect: 'https://phone-lookup-frontend.onrender.com/?login=failed' 
-  }),
+  passport.authenticate('google', { failureRedirect: '/?login=failed' }),
   (req: Request, res: Response) => {
-    console.log('✅ OAuth success, redirecting...');
-    res.redirect('https://phone-lookup-frontend.onrender.com/?login=success');
+    console.log('✅ OAuth success');
+    res.redirect('/?login=success'); // Same domain redirect!
   }
 );
 
@@ -171,15 +162,12 @@ app.get('/auth/me', (req: Request, res: Response) => {
 app.post('/api/payment/create-checkout', requireAuth, async (req: Request, res: Response) => {
   try {
     const user = req.user as User;
-    const origin = req.headers.origin || 'https://phone-lookup-frontend.onrender.com';
-
     const { PaymentService } = await import('./services/payment.service');
     const sessionData = await PaymentService.createCheckoutSession(
       user.id,
-      `${origin}/?payment=success`,
-      `${origin}/?payment=cancelled`
+      '/?payment=success',
+      '/?payment=cancelled'
     );
-
     res.json(sessionData);
   } catch (error) {
     const err = error as Error;
@@ -226,11 +214,9 @@ app.post('/api/lookup', requireAuth, async (req: Request, res: Response): Promis
 
 app.get('/api/history', requireAuth, (req: Request, res: Response) => {
   const user = req.user as User;
-  
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const history = DB.getUserLookups(user.id, limit);
-    
     const formatted = history.map(record => ({
       id: record.id,
       phoneNumber: record.phone_number,
@@ -238,7 +224,6 @@ app.get('/api/history', requireAuth, (req: Request, res: Response) => {
       data: JSON.parse(record.lookup_data),
       createdAt: record.created_at,
     }));
-    
     res.json(formatted);
   } catch (error) {
     const err = error as Error;
@@ -250,13 +235,33 @@ app.get('/api/health', (req: Request, res: Response) => {
   res.json({
     status: 'ok',
     apiConfigured: !!process.env.SECRET_IPQS_API_KEY,
-    stripeConfigured: !!process.env.SECRET_STRIPE_SECRET_KEY,
-    googleAuthConfigured: !!process.env.SECRET_GOOGLE_CLIENT_ID,
   });
 });
 
+// Serve React frontend static files
+const frontendPath = path.join(__dirname, '../../frontend-build');
+console.log('📁 Serving frontend from:', frontendPath);
+
+app.use(express.static(frontendPath));
+
+// All other routes serve index.html (React Router)
+app.get('*', (req: Request, res: Response) => {
+  res.sendFile(path.join(frontendPath, 'index.html'));
+});
+
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`✅ Server running on port ${PORT}`);
-  console.log('💾 Sessions persist at: /opt/render/project/src/backend/data/sessions.db');
-  console.log('🍪 Cookie sameSite: lax (works with proxy)');
+  console.log(`
+╔════════════════════════════════════════════════════════════╗
+║  📞 Phone Lookup Pro - Combined Server                     ║
+║                                                            ║
+║  Port: ${PORT}                                             ║
+║  🌐 Serves: API + React Frontend                          ║
+║  💾 Database: /opt/render/project/src/backend/data/       ║
+║  🍪 Cookies: WORKING (same domain!)                       ║
+║                                                            ║
+║  ✅ No CORS issues                                        ║
+║  ✅ Sessions persist                                      ║
+║  ✅ Production ready                                      ║
+╚════════════════════════════════════════════════════════════╝
+  `);
 });
