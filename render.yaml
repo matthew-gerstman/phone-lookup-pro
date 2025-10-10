@@ -1,12 +1,16 @@
 services:
-  # Backend API
+  # Backend API Service
   - type: web
     name: phone-lookup-api
-    env: node
+    runtime: node
+    repo: https://github.com/matthew-gerstman/phone-lookup-pro
     region: oregon
     plan: free
-    buildCommand: cd backend && npm install && npm run build
-    startCommand: cd backend && node dist/server.js
+    branch: main
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: node dist/server.js
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
@@ -20,22 +24,24 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-    healthCheckPath: /api/health
 
-  # Frontend App
+  # Frontend Static Site
   - type: web
     name: phone-lookup-frontend
-    env: static
+    runtime: static
+    repo: https://github.com/matthew-gerstman/phone-lookup-pro
     region: oregon
     plan: free
-    buildCommand: cd frontend && npm install && npm run build
-    staticPublishPath: frontend/dist
+    branch: main
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
         fromService:
           type: web
           name: phone-lookup-api
-          envVarKey: RENDER_EXTERNAL_URL
+          property: url
       - key: VITE_STRIPE_PUBLISHABLE_KEY
         sync: false
     routes:
