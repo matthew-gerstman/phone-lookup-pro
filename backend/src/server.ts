@@ -101,6 +101,19 @@ console.log('✅ Persistent session store configured - sessions will survive dep
 app.use(passport.initialize());
 app.use(passport.session());
 
+// Add this middleware AFTER session is configured to log every request
+
+app.use((req: any, res: any, next: any) => {
+  console.log('🔍 === REQUEST DEBUG ===');
+  console.log('📍 Path:', req.path);
+  console.log('🍪 Cookies:', req.headers.cookie);
+  console.log('🆔 Session ID:', req.sessionID);
+  console.log('📦 Session data:', JSON.stringify(req.session));
+  console.log('👤 User in session:', req.user);
+  console.log('🔒 isAuthenticated:', req.isAuthenticated());
+  console.log('🔍 === END DEBUG ===');
+  next();
+});
 // ============================================================================
 // PASSPORT
 // ============================================================================
@@ -174,6 +187,12 @@ app.get('/auth/google/callback',
   }),
   (req: Request, res: Response) => {
     console.log('✅ OAuth success');
+    console.log("🔍 === BEFORE REDIRECT ===");
+    console.log("🆔 Session ID:", req.sessionID);
+    console.log("📦 Session:", req.session);
+    console.log("👤 req.user:", req.user);
+    console.log("🍪 Setting cookie for domain:", req.get("host"));
+    console.log("🔍 === END BEFORE REDIRECT ===");
     res.redirect('https://phone-lookup-frontend.onrender.com/?login=success');
   }
 );
