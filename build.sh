@@ -8,22 +8,24 @@ echo "📱 Building frontend..."
 cd frontend
 npm install --include=dev
 npm run build
-echo "✅ Frontend built"
+echo "✅ Frontend built at frontend/dist"
 echo ""
 
 echo "🔧 Copying frontend build to backend..."
 cd ..
-rm -rf backend/frontend-build
-cp -r frontend/dist backend/frontend-build
+mkdir -p backend/frontend-build
+cp -r frontend/dist/* backend/frontend-build/
 echo "✅ Frontend copied to backend/frontend-build"
+ls -la backend/frontend-build/
 echo ""
 
-echo "🔧 Building backend..."
+echo "🔧 Building backend TypeScript..."
 cd backend
 npm install
-npm run build
-echo "✅ Backend built"
+npx tsc
+echo "✅ Backend compiled"
 echo ""
 
 echo "🎉 Combined build complete!"
-echo "Backend will serve API + React frontend"
+echo "📂 Frontend location: backend/frontend-build/"
+echo "📂 Backend location: backend/dist/"
