@@ -208,14 +208,7 @@ app.post('/api/payment/create-checkout', requireAuth, async (req: Request, res: 
     const backendUrl = process.env.VITE_API_URL || 'http://localhost:3000';
     
     // Convert backend URL to frontend URL
-    let frontendUrl: string;
-    if (backendUrl.includes('onrender.com')) {
-      // Production: replace 'api' with 'frontend' in the subdomain
-      frontendUrl = backendUrl.replace('phone-lookup-api', 'phone-lookup-frontend');
-    } else {
-      // Local development: use Vite's default port
-      frontendUrl = 'http://localhost:5173';
-    }
+    const frontendUrl = backendUrl;
     
     console.log('🌐 Backend URL:', backendUrl);
     console.log('🌐 Frontend URL:', frontendUrl);
