@@ -61,12 +61,12 @@ export interface Transaction {
  * We create the data directory if it doesn't exist to avoid runtime errors.
  * The database file is created automatically by better-sqlite3 if missing.
  */
-const dataDir = path.join(__dirname, '../data');
+const dataDir = '/data';
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const db = new Database(path.join(dataDir, 'phone-lookup.db'));
+const db = new Database(path.join('/data', 'phone-lookup.db'));
 
 /**
  * Initialize database schema
