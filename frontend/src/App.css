@@ -18,7 +18,7 @@ html, body {
 .app {
   width: 100%;
   min-height: 100vh;
-  padding: 20px;
+  padding-top: 20px;
   background-image: 
     linear-gradient(rgba(88, 214, 141, 0.03) 1px, transparent 1px),
     linear-gradient(90deg, rgba(88, 214, 141, 0.03) 1px, transparent 1px);
@@ -426,7 +426,7 @@ button:disabled {
 
 @media (min-width: 1024px) {
   .app {
-    padding: 40px;
+    padding-top: 40px;
   }
   
   .search-box {
