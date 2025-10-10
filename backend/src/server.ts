@@ -23,7 +23,7 @@ console.log('🔐 Google OAuth Configured:', !!process.env.SECRET_GOOGLE_CLIENT_
 
 // CORS Configuration
 app.use(cors({
-  origin: true,
+  origin: 'https://phone-lookup-frontend.onrender.com',
   credentials: true,
 }));
 
@@ -38,10 +38,10 @@ const sessionConfig = {
   resave: false,
   saveUninitialized: false,
   cookie: {
-    secure: process.env.NODE_ENV === 'production',
+    secure: true,
     httpOnly: true,
     maxAge: 7 * 24 * 60 * 60 * 1000,
-    sameSite: 'lax' as const,
+    sameSite: 'none' as const,
   },
 };
 
