@@ -1,8 +1,6 @@
 /**
  * Database Layer - SQLite with Better-SQLite3
- * 
- * IMPORTANT: DO NOT REMOVE LOGGING
- * Database operations are critical - logs help debug data issues.
+ * WITH PROPER DIRECTORY INITIALIZATION
  */
 
 import Database from 'better-sqlite3';
@@ -39,42 +37,40 @@ export interface Transaction {
 }
 
 /**
- * Database directory - use Render's persistent disk
- * Render mounts persistent disk at /data
+ * CRITICAL: Ensure /data directory exists BEFORE opening database
+ * 
+ * Render creates /data but we need to verify it's accessible.
+ * If it doesn't exist, we have a fallback to ./data for local dev.
  */
 const dataDir = '/data';
+const fallbackDir = path.join(__dirname, '../data');
 
-/**
- * Ensure data directory exists
- * On Render, /data is created by the platform, but we check anyway
- * DO NOT REMOVE - prevents crashes on first run
- */
-if (!fs.existsSync(dataDir)) {
-  console.log('📁 Creating data directory:', dataDir);
-  try {
-    fs.mkdirSync(dataDir, { recursive: true });
-    console.log('✅ Data directory created');
-  } catch (error) {
-    console.log('ℹ️  Data directory already exists (created by Render)');
-  }
+let dbPath: string;
+
+// Try to use /data (Render persistent disk)
+if (fs.existsSync(dataDir)) {
+  console.log('✅ Using Render persistent disk:', dataDir);
+  dbPath = path.join(dataDir, 'phone-lookup.db');
 } else {
-  console.log('✅ Data directory exists:', dataDir);
+  // Fallback for local development
+  console.log('ℹ️  /data not found, using local directory');
+  if (!fs.existsSync(fallbackDir)) {
+    fs.mkdirSync(fallbackDir, { recursive: true });
+  }
+  dbPath = path.join(fallbackDir, 'phone-lookup.db');
 }
 
-const dbPath = path.join(dataDir, 'phone-lookup.db');
 console.log('💾 Database path:', dbPath);
 
 /**
  * Initialize database connection
- * DO NOT REMOVE - this creates the database file if it doesn't exist
+ * Now safe because we verified directory exists above
  */
 const db = new Database(dbPath);
-console.log('✅ Database connected');
+console.log('✅ Database connected successfully');
 
 /**
  * Initialize schema
- * IF NOT EXISTS ensures safe re-runs
- * DO NOT REMOVE - critical for first-time setup
  */
 console.log('📊 Initializing database schema...');
 
@@ -119,8 +115,6 @@ console.log('✅ Database schema initialized');
 
 /**
  * Database Access Layer
- * All methods include logging for production debugging
- * DO NOT REMOVE LOGS - they help track data operations
  */
 export class DB {
   static getUser(id: string): User | undefined {
@@ -162,7 +156,7 @@ export class DB {
     ).run(userId);
     
     const success = result.changes > 0;
-    console.log(success ? '✅ Credit deducted' : '❌ No credits to deduct');
+    console.log(success ? '✅ Credit deducted' : '❌ No credits');
     return success;
   }
 
@@ -173,18 +167,18 @@ export class DB {
   }
 
   static saveLookup(userId: string, phoneNumber: string, countryCode: string, data: any): void {
-    console.log('💾 Caching lookup for:', phoneNumber);
+    console.log('💾 Caching lookup:', phoneNumber);
     
     db.prepare(`
       INSERT OR REPLACE INTO lookup_history (user_id, phone_number, country_code, lookup_data)
       VALUES (?, ?, ?, ?)
     `).run(userId, phoneNumber, countryCode, JSON.stringify(data));
     
-    console.log('✅ Lookup cached');
+    console.log('✅ Cached');
   }
 
   static addTransaction(userId: string, stripePaymentId: string, credits: number, amountCents: number): void {
-    console.log('📝 Recording transaction:', credits, 'credits for', amountCents, 'cents');
+    console.log('📝 Recording transaction:', credits, 'credits');
     
     db.prepare(`
       INSERT INTO transactions (user_id, stripe_payment_id, credits_purchased, amount_cents)
