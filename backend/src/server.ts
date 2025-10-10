@@ -14,6 +14,7 @@ import { PhoneLookupService } from './services/phoneLookup.service';
 import crypto from 'crypto';
 import BetterSqlite3 from 'better-sqlite3';
 import path from 'path';
+import { requireAdmin } from './middleware/admin.middleware';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -259,6 +260,74 @@ app.post('/api/lookup', requireAuth, async (req: Request, res: Response): Promis
   } catch (error) {
     const err = error as Error;
     res.status(500).json({ error: 'Lookup failed' });
+  }
+});
+
+
+// Admin API Routes
+app.get('/api/admin/users', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const users = DB.getAllUsers();
+    const formatted = users.map(user => ({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      credits: user.credits,
+      isAdmin: user.is_admin === 1,
+      createdAt: user.created_at,
+      lastLogin: user.last_login,
+    }));
+    res.json(formatted);
+  } catch (error) {
+    const err = error as Error;
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/admin/users/:userId/credits', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const { credits } = req.body;
+
+    if (typeof credits !== 'number' || credits < 0) {
+      res.status(400).json({ error: 'Invalid credits amount' });
+      return;
+    }
+
+    DB.setUserCredits(userId, credits);
+    const user = DB.getUser(userId);
+    
+    res.json({
+      success: true,
+      user: {
+        id: user!.id,
+        email: user!.email,
+        credits: user!.credits,
+      },
+    });
+  } catch (error) {
+    const err = error as Error;
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/admin/users/:userId/lookups', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const lookups = DB.getAllLookupsForUser(userId);
+    
+    const formatted = lookups.map(record => ({
+      id: record.id,
+      phoneNumber: record.phone_number,
+      countryCode: record.country_code,
+      data: JSON.parse(record.lookup_data),
+      createdAt: record.created_at,
+    }));
+    
+    res.json(formatted);
+  } catch (error) {
+    const err = error as Error;
+    res.status(500).json({ error: err.message });
   }
 });
 

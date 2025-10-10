@@ -8,6 +8,7 @@ import { useAuth } from './hooks/useAuth';
 import { LoginScreen } from './components/LoginScreen';
 import { UserBar } from './components/UserBar';
 import { LookupHistory } from './components/LookupHistory';
+import { AdminDashboard } from './components/AdminDashboard';
 import { API } from './services/api';
 import type { PhoneData, CountryCode } from './types';
 import './App.css';
@@ -24,8 +25,11 @@ function App() {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(false);
 
   console.log('📊 App render - User:', user?.email, 'Auth loading:', authLoading);
+
+  const isAdmin = (user as any)?.isAdmin === true;
 
   /**
    * Handle phone lookup with loading state
@@ -123,6 +127,35 @@ function App() {
             <p className="subtitle">Phone Intelligence & Threat Analysis</p>
           </header>
           <LoginScreen />
+        </div>
+      </div>
+    );
+  }
+
+
+  // Admin dashboard view
+  if (showAdmin && isAdmin) {
+    return (
+      <div className="app">
+        <div className="container">
+          <header className="header">
+            <h1>⬡ SIGINT SYSTEM ⬡</h1>
+            <p className="subtitle">Phone Intelligence & Threat Analysis</p>
+          </header>
+
+          <UserBar 
+            user={user} 
+            onBuyCredits={handleBuyCredits}
+            onLogout={handleLogout}
+          />
+
+          <div style={{ marginBottom: '1rem' }}>
+            <button onClick={() => setShowAdmin(false)} className="back-button">
+              ← Back to Lookup
+            </button>
+          </div>
+
+          <AdminDashboard />
         </div>
       </div>
     );

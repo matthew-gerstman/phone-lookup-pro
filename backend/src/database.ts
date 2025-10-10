@@ -14,6 +14,7 @@ export interface User {
   provider: string;
   provider_id: string;
   credits: number;
+  is_admin: number;
   created_at: string;
   last_login: string;
 }
@@ -94,6 +95,7 @@ db.exec(`
     provider TEXT NOT NULL,
     provider_id TEXT NOT NULL,
     credits INTEGER DEFAULT 0,
+    is_admin INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     last_login DATETIME DEFAULT CURRENT_TIMESTAMP
   );
@@ -121,6 +123,7 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_lookup_user_phone ON lookup_history(user_id, phone_number);
   CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_users_admin ON users(is_admin);
 `);
 
 console.log('✅ Database schema initialized');
@@ -134,11 +137,11 @@ export class DB {
     return db.prepare('SELECT * FROM users WHERE email = ?').get(email) as User | undefined;
   }
 
-  static createUser(user: Omit<User, 'created_at' | 'last_login'>): User {
+  static createUser(user: Omit<User, 'created_at' | 'last_login' | 'is_admin'>): User {
     console.log('🆕 Creating user:', user.email);
     db.prepare(`
-      INSERT INTO users (id, email, name, provider, provider_id, credits)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO users (id, email, name, provider, provider_id, credits, is_admin)
+      VALUES (?, ?, ?, ?, ?, ?, 0)
     `).run(user.id, user.email, user.name, user.provider, user.provider_id, user.credits);
     return this.getUser(user.id)!;
   }
@@ -184,6 +187,30 @@ export class DB {
     return db.prepare(
       'SELECT * FROM lookup_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?'
     ).all(userId, limit) as LookupHistory[];
+  }
+
+  // Admin methods
+  static getAllUsers(): User[] {
+    return db.prepare('SELECT * FROM users ORDER BY created_at DESC').all() as User[];
+  }
+
+  static setUserAdmin(userId: string, isAdmin: boolean): void {
+    db.prepare('UPDATE users SET is_admin = ? WHERE id = ?').run(isAdmin ? 1 : 0, userId);
+  }
+
+  static isUserAdmin(userId: string): boolean {
+    const user = this.getUser(userId);
+    return user?.is_admin === 1;
+  }
+
+  static setUserCredits(userId: string, credits: number): void {
+    db.prepare('UPDATE users SET credits = ? WHERE id = ?').run(credits, userId);
+  }
+
+  static getAllLookupsForUser(userId: string): LookupHistory[] {
+    return db.prepare(
+      'SELECT * FROM lookup_history WHERE user_id = ? ORDER BY created_at DESC'
+    ).all(userId) as LookupHistory[];
   }
 }
 

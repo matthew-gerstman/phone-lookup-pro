@@ -228,25 +228,76 @@ export class API {
       
       console.log('✅ Logged out successfully');
     } catch (error) {
-      console.error('❌ Logout error:', error);
-      // Don't throw - logout should always succeed from user perspective
+      this.handleError(error, 'Health check');
     }
   }
 
-  /**
-   * Health check
-   */
-  static async healthCheck(): Promise<any> {
-    console.log('💚 Health check...');
+  // Admin API methods
+  static async getAdminUsers(): Promise<any[]> {
+    console.log('🔐 Fetching all users (admin)...');
     
     try {
-      const response = await fetch(`${API_URL}/api/health`);
+      const response = await fetch(`${API_URL}/api/admin/users`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new APIErrorWithMessage(
+            'Forbidden',
+            'Admin access required',
+            403
+          );
+        }
+        throw new Error('Failed to fetch users');
+      }
+
       const data = await response.json();
-      console.log('💚 Health:', data);
+      console.log('✅ Users loaded:', data.length);
       return data;
     } catch (error) {
-      console.error('❌ Health check failed:', error);
-      return { status: 'error' };
+      this.handleError(error, 'Admin users fetch');
+    }
+  }
+
+  static async setAdminUserCredits(userId: string, credits: number): Promise<void> {
+    console.log('💰 Setting user credits (admin):', userId, credits);
+    
+    try {
+      const response = await fetch(`${API_URL}/api/admin/users/${userId}/credits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ credits }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update credits');
+      }
+
+      console.log('✅ Credits updated');
+    } catch (error) {
+      this.handleError(error, 'Admin credit update');
+    }
+  }
+
+  static async getAdminUserLookups(userId: string): Promise<any[]> {
+    console.log('📞 Fetching user lookups (admin):', userId);
+    
+    try {
+      const response = await fetch(`${API_URL}/api/admin/users/${userId}/lookups`, {
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch lookups');
+      }
+
+      const data = await response.json();
+      console.log('✅ Lookups loaded:', data.length);
+      return data;
+    } catch (error) {
+      this.handleError(error, 'Admin lookups fetch');
     }
   }
 }
